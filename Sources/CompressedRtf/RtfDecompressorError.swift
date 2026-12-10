@@ -10,4 +10,6 @@ public enum RtfDecompressorError: Error {
     case invalidCompType(compType: UInt32)
     case invalidDictionaryReference
     case corrupted
+    /// [MS-OXRTFCP] 2.2.3: the CRC in the header doesn't match the compressed data.
+    case invalidCrc(expected: UInt32, actual: UInt32)
 }

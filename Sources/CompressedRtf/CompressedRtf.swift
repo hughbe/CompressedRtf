@@ -30,11 +30,12 @@ public struct CompressedRtf {
 
     public static func decompress(data: Data) throws -> String {
         let bytes = try decompressBytes(data: data)
-        guard let s = String(bytes: bytes, encoding: .ascii) else {
-            throw RtfDecompressorError.corrupted
-        }
-        
-        return s
+        // RTF is meant to be 7-bit, but writers do emit raw 8-bit bytes in the document's
+        // \ansicpg code page. Callers that need that code page should use decompressBytes(data:).
+        return String(bytes: bytes, encoding: .ascii)
+            ?? String(bytes: bytes, encoding: .windowsCP1252)
+            // Latin-1 maps every byte, so this can't fail.
+            ?? String(bytes.map { Character(Unicode.Scalar($0)) })
     }
     
     public static func decompressBytes(data: Data) throws -> [UInt8] {
@@ -69,6 +70,23 @@ public struct CompressedRtf {
             /// from the input and repeat the bit-testing process.
             /// For each bit, the reader MUST evaluate its value and complete the corresponding steps as specified in
             /// this section.
+            /// [MS-OXRTFCP] 2.1.3.1.1: COMPSIZE is the size of the data after the COMPSIZE field, so the
+            /// input ends COMPSIZE + 4 bytes from the start. Anything after that isn't part of it.
+            let end = Int(header.compSize) + 4
+            guard end <= data.count else {
+                throw RtfDecompressorError.corrupted
+            }
+
+            /// [MS-OXRTFCP] 2.2.3: the CRC covers every byte after the header up to the end of the input,
+            /// including any padding after the end of the compressed data. A mismatch MUST be treated as corrupt.
+            let crc = CompressedRtfCrc.compute(data.prefix(end).dropFirst(CompressedRtfHeader.headerSize))
+            guard crc == header.crc else {
+                throw RtfDecompressorError.invalidCrc(expected: header.crc, actual: crc)
+            }
+
+            dataStream = DataStream(Data(data.prefix(end)))
+            dataStream.position = CompressedRtfHeader.headerSize
+
             var dictionary = [UInt8](repeating: 0, count: circularDictionaryMaxLength)
             let initialLength = initialDictionary.count
             dictionary.replaceSubrange(0..<initialLength, with: initialDictionary)
@@ -76,11 +94,9 @@ public struct CompressedRtf {
             var writeOffset = initialLength
             var result = [UInt8]()
 
-            let sizeToUse = data.count//max(data.count, Int(header.compSize))
-            while dataStream.position < sizeToUse {
+            while dataStream.remainingCount > 0 {
                 guard var controlByte = try? dataStream.readBits() as BitFieldReader<UInt8> else {
-                    // Not really in the spec, but match behaviour of WrapCompressedRTFStream
-                    return result
+                    throw RtfDecompressorError.corrupted
                 }
                 
                 for _ in 0..<8 {
@@ -90,8 +106,7 @@ public struct CompressedRtf {
                     // 3. Increment the write offset and update the end offset, as appropriate, as specified in section 2.1.3.1.4.
                     if !controlByte.readBit() {
                         guard let value = try? dataStream.read() as UInt8 else {
-                            // Not really in the spec, but match behaviour of WrapCompressedRTFStream
-                            return result
+                            throw RtfDecompressorError.corrupted
                         }
     
                         result.append(value)
@@ -101,8 +116,7 @@ public struct CompressedRtf {
                         // If the value of the bit is 1:
                         // 1. Read a 16-bit dictionary reference from the input in big-endian byte-order.
                         guard let loWord = try? dataStream.read() as UInt8, let hiWord = try? dataStream.read() as UInt8 else {
-                            // Not really in the spec, but match behaviour of WrapCompressedRTFStream
-                            return result
+                            throw RtfDecompressorError.corrupted
                         }
                         
                         let token = Int(loWord) << 8 | Int(hiWord)
@@ -144,7 +158,8 @@ public struct CompressedRtf {
                 }
             }
 
-            return result
+            // The input ended without the end-of-stream dictionary reference.
+            throw RtfDecompressorError.corrupted
         }
     }
 }
