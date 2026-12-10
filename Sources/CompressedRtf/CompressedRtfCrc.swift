@@ -18,12 +18,18 @@ internal enum CompressedRtfCrc {
         return value
     }
 
-    static func compute<S: Sequence>(_ bytes: S) -> UInt32 where S.Element == UInt8 {
-        var crc: UInt32 = 0
-        for byte in bytes {
-            crc = table[Int((crc ^ UInt32(byte)) & 0xFF)] ^ (crc >> 8)
-        }
+    static func compute(_ bytes: UnsafeRawBufferPointer) -> UInt32 {
+        table.withUnsafeBufferPointer { table in
+            var crc: UInt32 = 0
+            for byte in bytes {
+                crc = table[Int((crc ^ UInt32(byte)) & 0xFF)] ^ (crc >> 8)
+            }
 
-        return crc
+            return crc
+        }
+    }
+
+    static func compute(_ bytes: [UInt8]) -> UInt32 {
+        bytes.withUnsafeBytes { compute($0) }
     }
 }
