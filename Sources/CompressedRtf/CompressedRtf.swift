@@ -7,11 +7,17 @@
 
 import DataStream
 import Foundation
-import BitField
 
 public struct CompressedRtf {
     private static let circularDictionaryMaxLength = 0x1000
-    private static var initialDictionary: [UInt8] = {
+    /// The initial dictionary, padded to its full size.
+    private static let initialDictionary: [UInt8] = {
+        var dictionary = [UInt8](repeating: 0, count: circularDictionaryMaxLength)
+        dictionary.replaceSubrange(0..<initialDictionaryPrefix.count, with: initialDictionaryPrefix)
+        return dictionary
+    }()
+    private static let initialDictionaryLength = initialDictionaryPrefix.count
+    private static let initialDictionaryPrefix: [UInt8] = {
         /// [MS-OXRTFCP] 2.1.2 Initialization
         /// [MS-OXRTFCP] 2.1.2.1 Dictionary
         /// The writer MUST initialize the dictionary (starting at offset 0) with the following ASCII string:
@@ -30,11 +36,12 @@ public struct CompressedRtf {
 
     public static func decompress(data: Data) throws -> String {
         let bytes = try decompressBytes(data: data)
-        guard let s = String(bytes: bytes, encoding: .ascii) else {
-            throw RtfDecompressorError.corrupted
-        }
-        
-        return s
+        // RTF is meant to be 7-bit, but writers do emit raw 8-bit bytes in the document's
+        // \ansicpg code page. Callers that need that code page should use decompressBytes(data:).
+        return String(bytes: bytes, encoding: .ascii)
+            ?? String(bytes: bytes, encoding: .windowsCP1252)
+            // Latin-1 maps every byte, so this can't fail.
+            ?? String(bytes.map { Character(Unicode.Scalar($0)) })
     }
     
     public static func decompressBytes(data: Data) throws -> [UInt8] {
@@ -69,82 +76,122 @@ public struct CompressedRtf {
             /// from the input and repeat the bit-testing process.
             /// For each bit, the reader MUST evaluate its value and complete the corresponding steps as specified in
             /// this section.
-            var dictionary = [UInt8](repeating: 0, count: circularDictionaryMaxLength)
-            let initialLength = initialDictionary.count
-            dictionary.replaceSubrange(0..<initialLength, with: initialDictionary)
-            
-            var writeOffset = initialLength
-            var result = [UInt8]()
+            /// [MS-OXRTFCP] 2.1.3.1.1: COMPSIZE is the size of the data after the COMPSIZE field, so the
+            /// input ends COMPSIZE + 4 bytes from the start. Anything after that isn't part of it.
+            let end = Int(header.compSize) + 4
+            guard end <= data.count else {
+                throw RtfDecompressorError.corrupted
+            }
 
-            let sizeToUse = data.count//max(data.count, Int(header.compSize))
-            while dataStream.position < sizeToUse {
-                guard var controlByte = try? dataStream.readBits() as BitFieldReader<UInt8> else {
-                    // Not really in the spec, but match behaviour of WrapCompressedRTFStream
-                    return result
+            /// [MS-OXRTFCP] 2.2.3: the CRC covers every byte after the header up to the end of the input,
+            /// including any padding after the end of the compressed data. A mismatch MUST be treated as corrupt.
+            return try data.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
+                let input = UnsafeRawBufferPointer(rebasing: buffer[CompressedRtfHeader.headerSize..<end])
+
+                /// [MS-OXRTFCP] 2.2.3: the CRC covers every byte after the header up to the end of the input,
+                /// including any padding after the end of the compressed data. A mismatch MUST be treated as corrupt.
+                let crc = CompressedRtfCrc.compute(input)
+                guard crc == header.crc else {
+                    throw RtfDecompressorError.invalidCrc(expected: header.crc, actual: crc)
                 }
-                
-                for _ in 0..<8 {
-                    // If the value of the bit is zero:
-                    // 1. Read a 1-byte literal from the input and write it to the output.
-                    // 2. Set the byte in the dictionary at the current write offset to the literal from step 1.
-                    // 3. Increment the write offset and update the end offset, as appropriate, as specified in section 2.1.3.1.4.
-                    if !controlByte.readBit() {
-                        guard let value = try? dataStream.read() as UInt8 else {
-                            // Not really in the spec, but match behaviour of WrapCompressedRTFStream
-                            return result
+
+                return try decompress(compressed: input, rawSize: Int(header.rawSize))
+            }
+        }
+    }
+
+    /// [MS-OXRTFCP] 2.2.3.2: decompresses the data after the header. The steps are numbered as in the spec.
+    private static func decompress(compressed input: UnsafeRawBufferPointer, rawSize: Int) throws -> [UInt8] {
+        let mask = circularDictionaryMaxLength - 1
+        var dictionary = initialDictionary
+        var writeOffset = initialDictionaryLength
+        // The output, written through a pointer: appending to an array byte by byte is much slower.
+        // RAWSIZE isn't validated, so start with no more than the input could expand to (each 2-byte
+        // dictionary reference produces at most 17 bytes), and grow if RAWSIZE was too small.
+        var capacity = max(17, min(rawSize, input.count * 9))
+        var output = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
+        defer { output.deallocate() }
+        var count = 0
+        func reserve(_ needed: Int) {
+            guard count + needed > capacity else {
+                return
+            }
+
+            capacity = max(capacity * 2, count + needed)
+            let grown = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
+            grown.moveInitialize(from: output, count: count)
+            output.deallocate()
+            output = grown
+        }
+
+        var position = 0
+        let finished = try dictionary.withUnsafeMutableBufferPointer { dictionary -> Bool in
+            // Read a CONTROL byte, then test each bit from the lowest. Reaching the end of the input
+            // before the end-of-stream reference means the input is corrupt.
+            while position < input.count {
+                let control = input[position]
+                position += 1
+
+                for bit in 0..<8 {
+                    if control & (1 << bit) == 0 {
+                        // Bit 0:
+                        // 1. Read a 1-byte literal from the input and write it to the output.
+                        // 2. Set the byte in the dictionary at the current write offset to the literal from step 1.
+                        // 3. Increment the write offset, wrapping as appropriate.
+                        guard position < input.count else {
+                            throw RtfDecompressorError.corrupted
                         }
-    
-                        result.append(value)
+
+                        let value = input[position]
+                        position += 1
+                        reserve(1)
+                        output[count] = value
+                        count += 1
                         dictionary[writeOffset] = value
-                        writeOffset = (writeOffset + 1) % circularDictionaryMaxLength
+                        writeOffset = (writeOffset + 1) & mask
                     } else {
-                        // If the value of the bit is 1:
+                        // Bit 1:
                         // 1. Read a 16-bit dictionary reference from the input in big-endian byte-order.
-                        guard let loWord = try? dataStream.read() as UInt8, let hiWord = try? dataStream.read() as UInt8 else {
-                            // Not really in the spec, but match behaviour of WrapCompressedRTFStream
-                            return result
+                        guard position + 1 < input.count else {
+                            throw RtfDecompressorError.corrupted
                         }
-                        
-                        let token = Int(loWord) << 8 | Int(hiWord)
-                        
-                        // 2. Extract the offset from the dictionary reference, as specified in section 2.1.3.1.5.
-                        let offset = (token >> 4) & 0b111111111111
-                        
-                        // 3. Compare the offset to the dictionary's write offset. If they are equal, then the decompression is
-                        // complete; exit the decompression loop. If they are not equal, continue to the next step.
+
+                        let token = Int(input[position]) << 8 | Int(input[position + 1])
+                        position += 2
+
+                        // 2. Extract the offset from the dictionary reference.
+                        // 3. If it equals the dictionary's write offset, decompression is complete.
+                        let offset = token >> 4
                         if offset == writeOffset {
-                            return result
+                            return true
                         }
-                        
+
                         // 4. Set the dictionary's read offset to offset.
+                        // 5. The actual length is the length in the reference plus 2.
+                        // 6-10. Copy that many bytes from the read offset to the output and to the write offset,
+                        // one at a time: the two ranges can overlap.
                         var readOffset = offset
-                        
-                        // 5. Extract the length from the dictionary reference and calculate the actual length by adding 2 to the
-                        // length that is extracted from the dictionary reference.
-                        let length = token & 0b1111
-                        let actualLength = length + 2
-                        
-                        // 6. Read a byte from the current dictionary read offset and write it to the output.
-                        for _ in 0..<actualLength {
+                        let length = (token & 0xF) + 2
+                        reserve(length)
+                        for _ in 0..<length {
                             let byte = dictionary[readOffset]
-                            result.append(byte)
-
-                            // 7. Increment the read offset, wrapping as appropriate, as specified in section 2.1.3.1.4.
-                            readOffset = (readOffset + 1) % circularDictionaryMaxLength
-
-                            // 8. Write the byte to the dictionary at the write offset.
+                            output[count] = byte
+                            count += 1
+                            readOffset = (readOffset + 1) & mask
                             dictionary[writeOffset] = byte
-
-                            // 9. Increment the write offset and update the end offset, as appropriate, as specified in section 2.1.3.1.4
-                            writeOffset = (writeOffset + 1) % circularDictionaryMaxLength
-
-                            // 10. Continue from step 6 until the number of bytes calculated in step 5 has been read from the dictionary.
+                            writeOffset = (writeOffset + 1) & mask
                         }
                     }
                 }
             }
 
-            return result
+            return false
         }
+
+        guard finished else {
+            throw RtfDecompressorError.corrupted
+        }
+
+        return Array(UnsafeBufferPointer(start: output, count: count))
     }
 }

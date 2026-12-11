@@ -151,8 +151,8 @@ final class CompressedRtfTests: XCTestCase {
                            0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF
         ])))
         
-        // Large size
-        XCTAssertEqual("{\\rtf1\\ansi\\ansicpg1252\\pard hello world}\r\n", try CompressedRtf.decompress(data: Data([
+        // [MS-OXRTFCP] 2.1.3.1.1: COMPSIZE past the end of the data means the input is truncated.
+        XCTAssertThrowsError(try CompressedRtf.decompress(data: Data([
             /* size*/      0xFF, 0x00, 0x00, 0x00,
             /* rawSize*/   0x2B, 0x00, 0x00, 0x00,
             /* compType */ 0x4C, 0x5A, 0x46, 0x75,
@@ -171,8 +171,8 @@ final class CompressedRtfTests: XCTestCase {
            /* data*/       0x03, 0x00, 0x0A, 0x00, 0x72, 0x63, 0x70, 0x67, 0x31, 0x32, 0x35, 0x42, 0x32, 0x0A, 0xF3, 0x20, 0x68, 0x65, 0x6C, 0x09, 0x00, 0x20, 0x62, 0x77, 0x05, 0xB0, 0x6C, 0x64, 0x7D, 0x0A, 0x80, 0x0F, 0xA0
         ])))
         
-        // Invalid CRC
-        XCTAssertEqual("{\\rtf1\\ansi\\ansicpg1252\\pard hello world}\r\n", try CompressedRtf.decompress(data: Data([
+        // [MS-OXRTFCP] 2.2.3: a CRC that doesn't match MUST be treated as corrupt.
+        XCTAssertThrowsError(try CompressedRtf.decompress(data: Data([
             /* size*/      0x2D, 0x00, 0x00, 0x00,
             /* rawSize*/   0x2B, 0x00, 0x00, 0x00,
             /* compType */ 0x4C, 0x5A, 0x46, 0x75,
@@ -180,7 +180,7 @@ final class CompressedRtfTests: XCTestCase {
                            
            /* data*/       0x03, 0x00, 0x0A, 0x00, 0x72, 0x63, 0x70, 0x67, 0x31, 0x32, 0x35, 0x42, 0x32, 0x0A, 0xF3, 0x20, 0x68, 0x65, 0x6C, 0x09, 0x00, 0x20, 0x62, 0x77, 0x05, 0xB0, 0x6C, 0x64, 0x7D, 0x0A, 0x80, 0x0F, 0xA0
         ])))
-        XCTAssertEqual("{\\rtf1\\ansi\\ansicpg1252\\pard hello world}\r\n", try CompressedRtf.decompress(data: Data([
+        XCTAssertThrowsError(try CompressedRtf.decompress(data: Data([
             /* size*/      0x2D, 0x00, 0x00, 0x00,
             /* rawSize*/   0x2B, 0x00, 0x00, 0x00,
             /* compType */ 0x4C, 0x5A, 0x46, 0x75,
@@ -188,7 +188,7 @@ final class CompressedRtfTests: XCTestCase {
                            
            /* data*/       0x03, 0x00, 0x0A, 0x00, 0x72, 0x63, 0x70, 0x67, 0x31, 0x32, 0x35, 0x42, 0x32, 0x0A, 0xF3, 0x20, 0x68, 0x65, 0x6C, 0x09, 0x00, 0x20, 0x62, 0x77, 0x05, 0xB0, 0x6C, 0x64, 0x7D, 0x0A, 0x80, 0x0F, 0xA0
         ])))
-        XCTAssertEqual("{\\rtf1\\ansi\\ansicpg1252\\pard hello world}\r\n", try CompressedRtf.decompress(data: Data([
+        XCTAssertThrowsError(try CompressedRtf.decompress(data: Data([
             /* size*/      0x2D, 0x00, 0x00, 0x00,
             /* rawSize*/   0x2B, 0x00, 0x00, 0x00,
             /* compType */ 0x4C, 0x5A, 0x46, 0x75,
@@ -196,7 +196,7 @@ final class CompressedRtfTests: XCTestCase {
                            
            /* data*/       0x03, 0x00, 0x0A, 0x00, 0x72, 0x63, 0x70, 0x67, 0x31, 0x32, 0x35, 0x42, 0x32, 0x0A, 0xF3, 0x20, 0x68, 0x65, 0x6C, 0x09, 0x00, 0x20, 0x62, 0x77, 0x05, 0xB0, 0x6C, 0x64, 0x7D, 0x0A, 0x80, 0x0F, 0xA0
         ])))
-        XCTAssertEqual("{\\rtf1\\ansi\\ansicpg1252\\pard hello world}\r\n", try CompressedRtf.decompress(data: Data([
+        XCTAssertThrowsError(try CompressedRtf.decompress(data: Data([
             /* size*/      0x2D, 0x00, 0x00, 0x00,
             /* rawSize*/   0x2B, 0x00, 0x00, 0x00,
             /* compType */ 0x4C, 0x5A, 0x46, 0x75,
@@ -204,7 +204,7 @@ final class CompressedRtfTests: XCTestCase {
                            
            /* data*/       0x03, 0x00, 0x0A, 0x00, 0x72, 0x63, 0x70, 0x67, 0x31, 0x32, 0x35, 0x42, 0x32, 0x0A, 0xF3, 0x20, 0x68, 0x65, 0x6C, 0x09, 0x00, 0x20, 0x62, 0x77, 0x05, 0xB0, 0x6C, 0x64, 0x7D, 0x0A, 0x80, 0x0F, 0xA0
         ])))
-        XCTAssertEqual("{\\rtf1\\ansi\\ansicpg1252\\pard hello world}\r\n", try CompressedRtf.decompress(data: Data([
+        XCTAssertThrowsError(try CompressedRtf.decompress(data: Data([
             /* size*/      0x2D, 0x00, 0x00, 0x00,
             /* rawSize*/   0x2B, 0x00, 0x00, 0x00,
             /* compType */ 0x4C, 0x5A, 0x46, 0x75,
@@ -213,14 +213,14 @@ final class CompressedRtfTests: XCTestCase {
            /* data*/       0x03, 0x00, 0x0A, 0x00, 0x72, 0x63, 0x70, 0x67, 0x31, 0x32, 0x35, 0x42, 0x32, 0x0A, 0xF3, 0x20, 0x68, 0x65, 0x6C, 0x09, 0x00, 0x20, 0x62, 0x77, 0x05, 0xB0, 0x6C, 0x64, 0x7D, 0x0A, 0x80, 0x0F, 0xA0
         ])))
         
-        // Invalid length.
-        XCTAssertEqual("", try CompressedRtf.decompress(data: [
+        // [MS-OXRTFCP] 2.2.3.2: reaching the end of the input before the end marker MUST be treated as corrupt.
+        XCTAssertThrowsError(try CompressedRtf.decompress(data: [
             /* size */     0x10, 0x00, 0x00, 0x00,
             /* rawSize */  0x00, 0x00, 0x00, 0x00,
             /* compType */ 0x4C, 0x5A, 0x46, 0x75,
             /* crc */      0x00, 0x00, 0x00, 0x00
         ]))
-        XCTAssertEqual("A", try CompressedRtf.decompress(data: [
+        XCTAssertThrowsError(try CompressedRtf.decompress(data: [
             /* size */     0x10, 0x00, 0x00, 0x00,
             /* rawSize */  0x00, 0x00, 0x00, 0x00,
             /* compType */ 0x4C, 0x5A, 0x46, 0x75,
@@ -228,7 +228,7 @@ final class CompressedRtfTests: XCTestCase {
             
             /* data */     0x00, 0x41
         ]))
-        XCTAssertEqual("AB", try CompressedRtf.decompress(data: [
+        XCTAssertThrowsError(try CompressedRtf.decompress(data: [
             /* size */     0x10, 0x00, 0x00, 0x00,
             /* rawSize */  0x00, 0x00, 0x00, 0x00,
             /* compType */ 0x4C, 0x5A, 0x46, 0x75,
@@ -236,7 +236,7 @@ final class CompressedRtfTests: XCTestCase {
             
             /* data */     0x00, 0x41, 0x42
         ]))
-        XCTAssertEqual("AB", try CompressedRtf.decompress(data: [
+        XCTAssertThrowsError(try CompressedRtf.decompress(data: [
             /* size */     0x10, 0x00, 0x00, 0x00,
             /* rawSize */  0x00, 0x00, 0x00, 0x00,
             /* compType */ 0x4C, 0x5A, 0x46, 0x75,
@@ -244,7 +244,7 @@ final class CompressedRtfTests: XCTestCase {
             
             /* data */     0x00, 0x41, 0x42
         ]))
-        XCTAssertEqual("", try CompressedRtf.decompress(data: [
+        XCTAssertThrowsError(try CompressedRtf.decompress(data: [
             /* size */     0x10, 0x00, 0x00, 0x00,
             /* rawSize */  0x00, 0x00, 0x00, 0x00,
             /* compType */ 0x4C, 0x5A, 0x46, 0x75,
@@ -252,7 +252,7 @@ final class CompressedRtfTests: XCTestCase {
             
             /* data */     0x01
         ]))
-        XCTAssertEqual("", try CompressedRtf.decompress(data: [
+        XCTAssertThrowsError(try CompressedRtf.decompress(data: [
             /* size */     0x10, 0x00, 0x00, 0x00,
             /* rawSize */  0x00, 0x00, 0x00, 0x00,
             /* compType */ 0x4C, 0x5A, 0x46, 0x75,
@@ -260,7 +260,7 @@ final class CompressedRtfTests: XCTestCase {
             
             /* data */     0x01, 0x00
         ]))
-        XCTAssertEqual("{\\", try CompressedRtf.decompress(data: [
+        XCTAssertThrowsError(try CompressedRtf.decompress(data: [
             /* size */     0x10, 0x00, 0x00, 0x00,
             /* rawSize */  0x00, 0x00, 0x00, 0x00,
             /* compType */ 0x4C, 0x5A, 0x46, 0x75,
@@ -270,9 +270,67 @@ final class CompressedRtfTests: XCTestCase {
         ]))
     }
 
+    /// The compressed example from [MS-OXRTFCP] 3.1.1, after its header.
+    private let helloWorldCompressed: [UInt8] = [0x03, 0x00, 0x0A, 0x00, 0x72, 0x63, 0x70, 0x67, 0x31, 0x32, 0x35, 0x42, 0x32, 0x0A, 0xF3, 0x20, 0x68, 0x65, 0x6C, 0x09, 0x00, 0x20, 0x62, 0x77, 0x05, 0xB0, 0x6C, 0x64, 0x7D, 0x0A, 0x80, 0x0F, 0xA0]
+
+    private func compressedInput(_ body: [UInt8]) -> Data {
+        func le(_ value: UInt32) -> [UInt8] { (0..<4).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) } }
+        return Data(le(UInt32(body.count + 12)) + le(0) + [0x4C, 0x5A, 0x46, 0x75] + le(CompressedRtfCrc.compute(body)) + body)
+    }
+
+    func testCrc() {
+        // [MS-OXRTFCP] 3.1.1 gives the example's CRC as 0xA7C7C5F1.
+        XCTAssertEqual(0xA7C7C5F1, CompressedRtfCrc.compute(helloWorldCompressed))
+        XCTAssertEqual(0, CompressedRtfCrc.compute([]))
+    }
+
+    func testMissingEndMarkerThrows() throws {
+        XCTAssertEqual("{\\rtf1\\ansi\\ansicpg1252\\pard hello world}\r\n", try CompressedRtf.decompress(data: compressedInput(helloWorldCompressed)))
+
+        // The same data with a correct COMPSIZE and CRC, but without the end-of-stream reference.
+        // (Fewer than 4 bytes makes COMPSIZE smaller than the 0x10 minimum, which the header rejects.)
+        for count in 4..<helloWorldCompressed.count - 2 {
+            let truncated = Array(helloWorldCompressed.prefix(count))
+            XCTAssertThrowsError(try CompressedRtf.decompress(data: compressedInput(truncated)), "\(count) bytes") { error in
+                guard case RtfDecompressorError.corrupted = error else {
+                    return XCTFail("\(error)")
+                }
+            }
+        }
+    }
+
+    func testInvalidCrcError() {
+        var data = compressedInput(helloWorldCompressed)
+        data[12] ^= 0x01
+        XCTAssertThrowsError(try CompressedRtf.decompress(data: data)) { error in
+            guard case let RtfDecompressorError.invalidCrc(expected, actual) = error else {
+                return XCTFail("\(error)")
+            }
+
+            XCTAssertEqual(0xA7C7C5F0, expected)
+            XCTAssertEqual(0xA7C7C5F1, actual)
+        }
+    }
+
+    func testEightBitOutput() throws {
+        func uncompressed(_ body: [UInt8]) -> [UInt8] {
+            [UInt8(body.count + 12), 0x00, 0x00, 0x00, UInt8(body.count), 0x00, 0x00, 0x00, 0x4D, 0x45, 0x4C, 0x41, 0x00, 0x00, 0x00, 0x00] + body
+        }
+
+        // Windows-1252 where it's defined, Latin-1 otherwise.
+        XCTAssertEqual("caf\u{E9}", try CompressedRtf.decompress(data: uncompressed([0x63, 0x61, 0x66, 0xE9])))
+        XCTAssertEqual("\u{20AC}", try CompressedRtf.decompress(data: uncompressed([0x80])))
+        XCTAssertEqual("\u{81}", try CompressedRtf.decompress(data: uncompressed([0x81])))
+        XCTAssertEqual([0x63, 0x61, 0x66, 0xE9], try CompressedRtf.decompressBytes(data: Data(uncompressed([0x63, 0x61, 0x66, 0xE9]))))
+    }
+
     static var allTests = [
         ("testInvalid", testInvalid),
         ("testDecompressUncompressed", testDecompressUncompressed),
         ("testDecompressCompressed", testDecompressCompressed),
+        ("testCrc", testCrc),
+        ("testMissingEndMarkerThrows", testMissingEndMarkerThrows),
+        ("testInvalidCrcError", testInvalidCrcError),
+        ("testEightBitOutput", testEightBitOutput),
     ]
 }
