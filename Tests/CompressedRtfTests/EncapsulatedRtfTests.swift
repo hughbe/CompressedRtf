@@ -151,4 +151,74 @@ final class EncapsulatedRtfTests: XCTestCase {
         XCTAssertEqual("a", html("{\\rtf1\\fromhtml1 a\\"))
         XCTAssertEqual("", html("{\\rtf1\\fromhtml1 {{{{"))
     }
+
+    // MARK: - [MS-OXRTFEX] 2.2.3.3 Extracting Original Plain Text from RTF
+
+    private func text(_ rtf: String) -> String? {
+        return EncapsulatedRtf.text(from: Array(rtf.utf8))
+    }
+
+    private func fromText(_ body: String, header: String = "\\ansi\\fbidis\\ansicpg1252\\deff0\\deftab720\\fromtext") -> String {
+        return "{\\rtf1\(header){\\fonttbl{\\f0\\fswiss\\fcharset0 Times New Roman;}{\\f1\\fswiss\\fcharset204 Arial Cyr;}}\r\n" +
+            "{\\colortbl;\\red192\\green192\\blue192;}\r\n{\\*\\generator Microsoft Exchange Server;}\r\n" +
+            "{\\*\\formatConverter converted from text;}\r\n\\viewkind5\\viewscale100\r\n" +
+            "{\\*\\bkmkstart BM_BEGIN}\\pard\\plain\\f0 \(body)}"
+    }
+
+    func testTextFromAnRtfBody() {
+        // The RTF body of a message Aspose.Email wrote, whose PidTagBody is "This message is created by Aspose.Email\r\n".
+        // The writer did not end the RTF with \par, which 2.2.3.3 allows: the text is the original apart from the writer's
+        // changes.
+        let rtf = "{\\rtf1\\ansi\\fbidis\\ansicpg1252\\deff0\\deftab720\\fromtext{\\fonttbl{\\f0\\fswiss\\fcharset0 Times New Roman;}" +
+            "{\\f1\\fswiss\\fcharset2\r\nSymbol;}}\r\n{\\colortbl;\\red192\\green192\\blue192;}\r\n\\viewkind5\\viewscale100\r\n" +
+            "{\\*\\bkmkstart BM_BEGIN}\\pard\\ql\\plain\\fs20\\f0{This message is created by Aspose.Email}}"
+        XCTAssertEqual(.text, EncapsulatedRtf.encapsulation(of: Array(rtf.utf8)))
+        XCTAssertEqual("This message is created by Aspose.Email", EncapsulatedRtf.text(from: Array(rtf.utf8)))
+        XCTAssertEqual("This message is created by Aspose.Email", EncapsulatedRtf.text(from: Data(rtf.utf8)))
+        XCTAssertNil(EncapsulatedRtf.html(from: Array(rtf.utf8)))
+
+        // An empty body, as Exchange writes it.
+        XCTAssertEqual("", text(fromText("")))
+    }
+
+    func testTextControlWords() {
+        // \par and \line become CRLF and \tab a tab. Formatting control words, which have no textual representation, are ignored.
+        XCTAssertEqual("a\r\nb\r\nc\td", text(fromText("a\\par b\\line c\\tab d\\b\\i\\fs24 \\ql\\pard ")))
+        // So are the font table, the color table and ignorable destinations such as \*\generator and \*\bkmkstart.
+        XCTAssertEqual("x", text(fromText("{\\*\\bkmkend BM_BEGIN}{\\info{\\title T}}x")))
+        // A backslash before a line break in the RTF source is a \par; a bare line break is not text.
+        XCTAssertEqual("a\r\nb", text(fromText("a\\\r\nb")))
+        XCTAssertEqual("ab", text(fromText("a\r\nb")))
+    }
+
+    func testTextEscapes() {
+        // \{ \} \\ are text, as are the quote and dash control words, \~ and \_.
+        XCTAssertEqual("{}\\\u{2018}\u{2019}\u{201C}\u{201D}\u{2022}\u{2013}\u{2014}\u{00A0}\u{00AD}",
+                       text(fromText("\\{\\}\\\\\\lquote \\rquote \\ldblquote \\rdblquote \\bullet \\endash \\emdash \\~\\_")))
+        // \'hh is in the current font's code page, or the document's.
+        XCTAssertEqual("é", text(fromText("\\'e9")))
+        XCTAssertEqual("Пр", text(fromText("{\\f1 \\'cf\\'f0}")))
+        XCTAssertEqual("й", text(fromText("\\'e9", header: "\\ansi\\ansicpg1251\\fromtext")))
+        // \uN is a UTF-16 code unit, followed by \ucN characters for readers that cannot read it.
+        XCTAssertEqual("\u{2019}s 😇", text(fromText("\\u8217?s \\u-10179?\\u-8697?")))
+    }
+
+    func testTextHasNoHtmlTagsOrHtmlRtf() {
+        // 2.1.3.3 RTF made from plain text MUST NOT use HTMLTAG groups. An ignorable \*\htmltag group is skipped like any
+        // other, and \htmlrtf, which only has meaning in encapsulated HTML, is a control word without text.
+        XCTAssertEqual("ab", text(fromText("a{\\*\\htmltag84 <p>}\\htmlrtf b\\htmlrtf0 ")))
+    }
+
+    func testTextIsOnlyExtractedFromRtfMadeFromText() {
+        XCTAssertNil(text("{\\rtf1\\ansi\\deff0 Hello}"))
+        XCTAssertNil(text(encapsulated("<p>x</p>")))
+        XCTAssertNil(text("{\\rtf1 Hello\\fromtext}"))
+        XCTAssertNil(EncapsulatedRtf.text(from: [UInt8]()))
+    }
+
+    func testDamagedTextRtf() {
+        XCTAssertEqual("ab", text("{\\rtf1\\fromtext a}}}b"))
+        XCTAssertEqual("a", text("{\\rtf1\\fromtext a\\'"))
+        XCTAssertEqual("", text("{\\rtf1\\fromtext {{{{"))
+    }
 }
