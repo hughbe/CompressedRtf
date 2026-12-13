@@ -6,11 +6,25 @@ on:
   pull_request:
 
 jobs:
-  test:
+  macos:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build
-        run: swift build
-      - name: Test
-        run: swift test
+      - run: swift --version
+      - run: swift build -c release
+      - run: swift test
+      - name: Build for 32-bit watchOS (arm64_32)
+        run: swift build --triple arm64_32-apple-watchos9.0 --sdk "$(xcrun --sdk watchos --show-sdk-path)"
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        swift: ["5.9", "latest"]
+    runs-on: ubuntu-latest
+    container: swift:${{ matrix.swift }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version
+      - run: swift build -c release
+      - run: swift test

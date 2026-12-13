@@ -8,7 +8,7 @@
 import DataStream
 import Foundation
 
-public struct CompressedRtf {
+public struct CompressedRtf: Sendable {
     private static let circularDictionaryMaxLength = 0x1000
     /// The initial dictionary, padded to its full size.
     private static let initialDictionary: [UInt8] = {

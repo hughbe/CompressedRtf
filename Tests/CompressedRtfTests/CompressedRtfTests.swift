@@ -323,14 +323,4 @@ final class CompressedRtfTests: XCTestCase {
         XCTAssertEqual("\u{81}", try CompressedRtf.decompress(data: uncompressed([0x81])))
         XCTAssertEqual([0x63, 0x61, 0x66, 0xE9], try CompressedRtf.decompressBytes(data: Data(uncompressed([0x63, 0x61, 0x66, 0xE9]))))
     }
-
-    static var allTests = [
-        ("testInvalid", testInvalid),
-        ("testDecompressUncompressed", testDecompressUncompressed),
-        ("testDecompressCompressed", testDecompressCompressed),
-        ("testCrc", testCrc),
-        ("testMissingEndMarkerThrows", testMissingEndMarkerThrows),
-        ("testInvalidCrcError", testInvalidCrcError),
-        ("testEightBitOutput", testEightBitOutput),
-    ]
 }
