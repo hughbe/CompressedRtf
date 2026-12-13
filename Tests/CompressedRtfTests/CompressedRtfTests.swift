@@ -321,6 +321,7 @@ final class CompressedRtfTests: XCTestCase {
         XCTAssertEqual("caf\u{E9}", try CompressedRtf.decompress(data: uncompressed([0x63, 0x61, 0x66, 0xE9])))
         XCTAssertEqual("\u{20AC}", try CompressedRtf.decompress(data: uncompressed([0x80])))
         XCTAssertEqual("\u{81}", try CompressedRtf.decompress(data: uncompressed([0x81])))
+        XCTAssertEqual("\u{2122}\u{178}\u{A0}\u{FF}", try CompressedRtf.decompress(data: uncompressed([0x99, 0x9F, 0xA0, 0xFF])))
         XCTAssertEqual([0x63, 0x61, 0x66, 0xE9], try CompressedRtf.decompressBytes(data: Data(uncompressed([0x63, 0x61, 0x66, 0xE9]))))
     }
 }
