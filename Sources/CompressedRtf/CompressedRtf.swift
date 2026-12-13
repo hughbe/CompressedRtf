@@ -38,10 +38,7 @@ public struct CompressedRtf: Sendable {
         let bytes = try decompressBytes(data: data)
         // RTF is meant to be 7-bit, but writers do emit raw 8-bit bytes in the document's
         // \ansicpg code page. Callers that need that code page should use decompressBytes(data:).
-        return String(bytes: bytes, encoding: .ascii)
-            ?? String(bytes: bytes, encoding: .windowsCP1252)
-            // Latin-1 maps every byte, so this can't fail.
-            ?? String(bytes.map { Character(Unicode.Scalar($0)) })
+        return Windows1252.decode(bytes)
     }
     
     public static func decompressBytes(data: Data) throws -> [UInt8] {

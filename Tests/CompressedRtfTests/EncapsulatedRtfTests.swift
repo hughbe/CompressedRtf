@@ -109,6 +109,8 @@ final class EncapsulatedRtfTests: XCTestCase {
     func testHexEscapesUseTheCodePage() {
         // In HTMLTAG groups, the default code page (\ansicpg).
         XCTAssertEqual("é", html(encapsulated("{\\*\\htmltag0 \\'e9}")))
+        // Windows-1252's 0x80-0x9F, which are not ISO 8859-1.
+        XCTAssertEqual("\u{201C}5 \u{20AC}\u{201D}", html(encapsulated("{\\*\\htmltag0 \\'935 \\'80\\'94}")))
         XCTAssertEqual("й", html(encapsulated("{\\*\\htmltag0 \\'e9}", header: "\\ansi\\ansicpg1251\\fromhtml1 \\deff0")))
         // Outside them, the current font's code page: \f1 is \fcharset204, Windows-1251.
         XCTAssertEqual("Пр", html(encapsulated("{\\f1 \\'cf\\'f0}")))

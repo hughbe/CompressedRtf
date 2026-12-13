@@ -626,8 +626,7 @@ private struct HtmlExtractor {
         output += text
     }
 
-    /// Decodes the bytes read so far. Bytes not valid in their code page are read as Windows-1252, then ISO 8859-1, which
-    /// decodes any bytes.
+    /// Decodes the bytes read so far. Bytes not valid in their code page are read as Windows-1252, which decodes any bytes.
     private mutating func flushBytes() {
         guard !pendingBytes.isEmpty else {
             return
@@ -636,10 +635,10 @@ private struct HtmlExtractor {
         // Every code page here but ISO-2022-JP reads bytes below 0x80 as ASCII, which is also UTF-8.
         if pendingEncoding != .iso2022JP && !pendingBytes.contains(where: { $0 >= 0x80 }) {
             output += String(decoding: pendingBytes, as: UTF8.self)
+        } else if pendingEncoding == .windowsCP1252 {
+            output += Windows1252.decode(pendingBytes)
         } else {
-            let data = Data(pendingBytes)
-            output += String(data: data, encoding: pendingEncoding) ?? String(data: data, encoding: .windowsCP1252) ??
-                String(String.UnicodeScalarView(pendingBytes.map { Unicode.Scalar($0) }))
+            output += String(data: Data(pendingBytes), encoding: pendingEncoding) ?? Windows1252.decode(pendingBytes)
         }
         pendingBytes.removeAll(keepingCapacity: true)
     }
