@@ -12,14 +12,14 @@ public enum RtfEncapsulation: Equatable, Sendable {
     /// The RTF encapsulates HTML (\fromhtml1), which `EncapsulatedRtf.html(from:)` extracts.
     case html
 
-    /// The RTF was made from plain text (\fromtext).
+    /// The RTF was made from plain text (\fromtext), which `EncapsulatedRtf.text(from:)` extracts.
     case text
 }
 
-/// [MS-OXRTFEX] 2.2 De-Encapsulating RTF Reader: finds and extracts the HTML that RTF encapsulates.
+/// [MS-OXRTFEX] 2.2 De-Encapsulating RTF Reader: finds and extracts the HTML or plain text that RTF encapsulates.
 ///
-/// Outlook and Exchange often store an HTML message's body only as compressed RTF (PidTagRtfCompressed) that encapsulates the
-/// original HTML. Decompress it with `CompressedRtf.decompressBytes(data:)`, then extract the HTML here.
+/// Outlook and Exchange often store an HTML or plain text message's body only as compressed RTF (PidTagRtfCompressed) made
+/// from the original. Decompress it with `CompressedRtf.decompressBytes(data:)`, then extract the original here.
 public enum EncapsulatedRtf {
     /// Whether RTF encapsulates HTML or plain text, or nil if it is a normal RTF document. See `encapsulation(of:)`.
     public static func encapsulation(of rtf: Data) -> RtfEncapsulation? {
@@ -29,6 +29,11 @@ public enum EncapsulatedRtf {
     /// The HTML that RTF encapsulates, or nil unless the RTF encapsulates HTML. See `html(from:)`.
     public static func html(from rtf: Data) -> String? {
         return html(from: [UInt8](rtf))
+    }
+
+    /// The plain text that RTF was made from, or nil unless the RTF was made from plain text. See `text(from:)`.
+    public static func text(from rtf: Data) -> String? {
+        return text(from: [UInt8](rtf))
     }
 
     /// [MS-OXRTFEX] 2.2.3.1 Recognizing RTF Containing Encapsulation
@@ -72,7 +77,21 @@ public enum EncapsulatedRtf {
             return nil
         }
 
-        var extractor = HtmlExtractor(rtf)
+        var extractor = ContentExtractor(rtf, original: .html)
+        return extractor.extract()
+    }
+
+    /// [MS-OXRTFEX] 2.2.3.3 Extracting Original Plain Text from RTF. Returns nil unless the RTF was made from plain text.
+    ///
+    /// Each control word with a textual equivalent becomes that text, and the others are ignored: \par and \line become CRLF,
+    /// and \tab a tab. Text is decoded with the code page of the font it is in, or of the document (\ansicpgN). The text is the
+    /// original, apart from changes the RTF writer made, such as the line endings it used.
+    public static func text(from rtf: [UInt8]) -> String? {
+        guard encapsulation(of: rtf) == .text else {
+            return nil
+        }
+
+        var extractor = ContentExtractor(rtf, original: .text)
         return extractor.extract()
     }
 }
@@ -283,8 +302,8 @@ internal struct RtfTokenizer {
     }
 }
 
-/// [MS-OXRTFEX] 2.2.3.2 Extracting Encapsulated HTML from RTF.
-private struct HtmlExtractor {
+/// [MS-OXRTFEX] 2.2.3.2 Extracting Encapsulated HTML from RTF, and 2.2.3.3 Extracting Original Plain Text from RTF.
+private struct ContentExtractor {
     /// What a group is, by its first control word.
     private enum Destination {
         /// Text that can be copied, if HTMLRTF does not suppress it.
@@ -311,6 +330,9 @@ private struct HtmlExtractor {
     }
 
     private var tokenizer: RtfTokenizer
+    /// What the RTF was made from. Only HTML has HTMLTAG groups and HTMLRTF regions: [MS-OXRTFEX] 2.1.3.3 RTF made from
+    /// plain text MUST NOT use them.
+    private let original: RtfEncapsulation
     private var stack = [GroupState()]
     private var defaultEncoding = String.Encoding.windowsCP1252
     private var fontCharsets = [Int: Int]()
@@ -329,8 +351,9 @@ private struct HtmlExtractor {
     private var pendingBytes = [UInt8]()
     private var pendingEncoding = String.Encoding.windowsCP1252
 
-    init(_ rtf: [UInt8]) {
+    init(_ rtf: [UInt8], original: RtfEncapsulation) {
         tokenizer = RtfTokenizer(rtf)
+        self.original = original
     }
 
     mutating func extract() -> String {
@@ -425,8 +448,9 @@ private struct HtmlExtractor {
             state.atStart = false
             if state.ignorable {
                 // [MS-OXRTFEX] 2.2.3.2 Ignore any ignorable destination groups other than the HTMLTAG destination group.
-                // 2.1.3.1.5 The MHTMLTAG destination group SHOULD be skipped on de-encapsulation.
-                state.destination = word == .htmltag && state.destination != .skipped ? .htmlTag : .skipped
+                // 2.1.3.1.5 The MHTMLTAG destination group SHOULD be skipped on de-encapsulation. Plain text has neither.
+                let isHtmlTag = original == .html && word == .htmltag && state.destination != .skipped
+                state.destination = isHtmlTag ? .htmlTag : .skipped
             } else if word == .fonttbl {
                 state.destination = .fontTable
             } else if word == .skippedDestination {
@@ -474,8 +498,11 @@ private struct HtmlExtractor {
             }
             return
         case .htmlrtf:
-            // [MS-OXRTFEX] 2.1.3.1.3 \htmlrtf and \htmlrtf1 begin a region not copied; \htmlrtf0 ends it.
-            stack[stack.count - 1].suppressed = parameter != 0
+            // [MS-OXRTFEX] 2.1.3.1.3 \htmlrtf and \htmlrtf1 begin a region not copied; \htmlrtf0 ends it. In RTF made from
+            // plain text it is a control word without a textual representation, which 2.2.3.3 ignores.
+            if original == .html {
+                stack[stack.count - 1].suppressed = parameter != 0
+            }
             return
         case .uc:
             stack[stack.count - 1].unicodeSkipCount = max(0, parameter ?? 1)
@@ -569,7 +596,7 @@ private struct HtmlExtractor {
         if let codePage = fontCodePages[font], let encoding = RtfCodePage.encoding(UInt32(codePage)) {
             return encoding
         }
-        if let charset = fontCharsets[font], let codePage = HtmlExtractor.codePage(charset: charset),
+        if let charset = fontCharsets[font], let codePage = ContentExtractor.codePage(charset: charset),
            let encoding = RtfCodePage.encoding(codePage) {
             return encoding
         }
