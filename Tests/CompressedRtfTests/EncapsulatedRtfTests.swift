@@ -203,6 +203,22 @@ final class EncapsulatedRtfTests: XCTestCase {
         XCTAssertEqual("\u{2019}s 😇", text(fromText("\\u8217?s \\u-10179?\\u-8697?")))
     }
 
+    /// Double-byte and other code pages that Foundation decodes on Apple platforms and iconv on Linux.
+    func testEastAsianAndOtherCodePages() {
+        XCTAssertEqual("详细", text(fromText("\\'cf\\'ea\\'cf\\'b8", header: "\\ansi\\ansicpg936\\fromtext")))
+        XCTAssertEqual("日本", text(fromText("\\'93\\'fa\\'96\\'7b", header: "\\ansi\\ansicpg932\\fromtext")))
+        XCTAssertEqual("한국", text(fromText("\\'c7\\'d1\\'b1\\'b9", header: "\\ansi\\ansicpg949\\fromtext")))
+        XCTAssertEqual("台灣", text(fromText("\\'a5\\'78\\'c6\\'57", header: "\\ansi\\ansicpg950\\fromtext")))
+        XCTAssertEqual("Ελλάδα", text(fromText("\\'c5\\'eb\\'eb\\'dc\\'e4\\'e1", header: "\\ansi\\ansicpg1253\\fromtext")))
+        XCTAssertEqual("שלום", text(fromText("\\'f9\\'ec\\'e5\\'ed", header: "\\ansi\\ansicpg1255\\fromtext")))
+        XCTAssertEqual("<p>详细</p>", html(encapsulated("{\\*\\htmltag0 <p>}\\'cf\\'ea\\'cf\\'b8{\\*\\htmltag0 </p>}",
+                                                     header: "\\ansi\\ansicpg936\\fromhtml1 \\deff0")))
+        // A font's \\fcharset134 is code page 936, whatever the default code page.
+        let rtf = "{\\rtf1\\ansi\\ansicpg1252\\fromtext \\deff0{\\fonttbl{\\f0\\fswiss Arial;}{\\f1\\fcharset134 SimSun;}}" +
+            "a{\\f1 \\'cf\\'ea}b}"
+        XCTAssertEqual("a详b", text(rtf))
+    }
+
     func testTextHasNoHtmlTagsOrHtmlRtf() {
         // 2.1.3.3 RTF made from plain text MUST NOT use HTMLTAG groups. An ignorable \*\htmltag group is skipped like any
         // other, and \htmlrtf, which only has meaning in encapsulated HTML, is a control word without text.

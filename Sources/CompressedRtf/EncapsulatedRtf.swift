@@ -334,7 +334,7 @@ private struct ContentExtractor {
     /// plain text MUST NOT use them.
     private let original: RtfEncapsulation
     private var stack = [GroupState()]
-    private var defaultEncoding = String.Encoding.windowsCP1252
+    private var defaultCodePage: UInt32 = 1252
     private var fontCharsets = [Int: Int]()
     private var fontCodePages = [Int: Int]()
     private var definingFont: Int?
@@ -342,14 +342,14 @@ private struct ContentExtractor {
     private var defaultFont: Int?
     private var skipRemaining = 0
     private var highSurrogate: UInt16?
-    /// The font `cachedEncoding` is for (nil for the default code page), while `encodingCacheValid` is true.
+    /// The font `cachedCodePage` is for (nil for the default code page), while `encodingCacheValid` is true.
     private var cachedFont: Int?
-    private var cachedEncoding = String.Encoding.windowsCP1252
+    private var cachedCodePage: UInt32 = 1252
     private var encodingCacheValid = false
 
     private var output = ""
     private var pendingBytes = [UInt8]()
-    private var pendingEncoding = String.Encoding.windowsCP1252
+    private var pendingCodePage: UInt32 = 1252
 
     init(_ rtf: [UInt8], original: RtfEncapsulation) {
         tokenizer = RtfTokenizer(rtf)
@@ -465,13 +465,13 @@ private struct ContentExtractor {
 
         switch word {
         case .ansicpg:
-            if let parameter = parameter, let encoding = RtfCodePage.encoding(UInt32(truncatingIfNeeded: parameter)) {
-                defaultEncoding = encoding
+            if let parameter = parameter, RtfCodePage.isSupported(UInt32(truncatingIfNeeded: parameter)) {
+                defaultCodePage = UInt32(truncatingIfNeeded: parameter)
                 encodingCacheValid = false
             }
             return
         case .mac:
-            defaultEncoding = .macOSRoman
+            defaultCodePage = 10000
             encodingCacheValid = false
             return
         case .deff:
@@ -575,33 +575,33 @@ private struct ContentExtractor {
 
     /// The encoding of text in the current group: [MS-OXRTFEX] 2.2.3.2 an HTMLTAG group's text is in the default code page,
     /// and other text is in the code page of the current font.
-    private mutating func currentEncoding() -> String.Encoding {
+    private mutating func currentCodePage() -> UInt32 {
         let state = stack[stack.count - 1]
         let font = state.destination == .htmlTag ? nil : state.font ?? defaultFont
         if encodingCacheValid && font == cachedFont {
-            return cachedEncoding
+            return cachedCodePage
         }
 
         cachedFont = font
-        cachedEncoding = encoding(font: font)
+        cachedCodePage = codePage(font: font)
         encodingCacheValid = true
-        return cachedEncoding
+        return cachedCodePage
     }
 
-    private func encoding(font: Int?) -> String.Encoding {
+    private func codePage(font: Int?) -> UInt32 {
         guard let font = font else {
-            return defaultEncoding
+            return defaultCodePage
         }
 
-        if let codePage = fontCodePages[font], let encoding = RtfCodePage.encoding(UInt32(codePage)) {
-            return encoding
+        if let codePage = fontCodePages[font], RtfCodePage.isSupported(UInt32(codePage)) {
+            return UInt32(codePage)
         }
         if let charset = fontCharsets[font], let codePage = ContentExtractor.codePage(charset: charset),
-           let encoding = RtfCodePage.encoding(codePage) {
-            return encoding
+           RtfCodePage.isSupported(codePage) {
+            return codePage
         }
 
-        return defaultEncoding
+        return defaultCodePage
     }
 
     /// [MSFT-RTF] The code page of a \fcharsetN font, or nil to use the default code page.
@@ -640,10 +640,10 @@ private struct ContentExtractor {
         if highSurrogate != nil {
             flush()
         }
-        let encoding = currentEncoding()
-        if encoding != pendingEncoding {
+        let codePage = currentCodePage()
+        if codePage != pendingCodePage {
             flush()
-            pendingEncoding = encoding
+            pendingCodePage = codePage
         }
         pendingBytes.append(contentsOf: bytes)
     }
@@ -660,12 +660,12 @@ private struct ContentExtractor {
         }
 
         // Every code page here but ISO-2022-JP reads bytes below 0x80 as ASCII, which is also UTF-8.
-        if pendingEncoding != .iso2022JP && !pendingBytes.contains(where: { $0 >= 0x80 }) {
+        if !(50220...50222).contains(pendingCodePage) && !pendingBytes.contains(where: { $0 >= 0x80 }) {
             output += String(decoding: pendingBytes, as: UTF8.self)
-        } else if pendingEncoding == .windowsCP1252 {
+        } else if pendingCodePage == 1252 {
             output += Windows1252.decode(pendingBytes)
         } else {
-            output += String(data: Data(pendingBytes), encoding: pendingEncoding) ?? Windows1252.decode(pendingBytes)
+            output += RtfCodePage.decode(pendingBytes, codePage: pendingCodePage) ?? Windows1252.decode(pendingBytes)
         }
         pendingBytes.removeAll(keepingCapacity: true)
     }
