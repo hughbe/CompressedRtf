@@ -13,6 +13,8 @@ jobs:
       - run: swift --version
       - run: swift build -c release
       - run: swift test
+      - name: Test decoding code pages with iconv, as on Linux
+        run: swift test -Xswiftc -DCOMPRESSEDRTF_ICONV -Xlinker -liconv
       - name: Build for 32-bit watchOS (arm64_32)
         run: swift build --triple arm64_32-apple-watchos9.0 --sdk "$(xcrun --sdk watchos --show-sdk-path)"
 
