@@ -10,7 +10,7 @@ let package = Package(
             targets: ["CompressedRtf"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/hughbe/DataStream", from: "2.1.2"),
+        .package(url: "https://github.com/hughbe/DataStream", from: "2.1.3"),
     ],
     targets: [
         .target(
