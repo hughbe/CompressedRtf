@@ -660,14 +660,7 @@ private struct ContentExtractor {
             return
         }
 
-        // Every code page here but ISO-2022-JP reads bytes below 0x80 as ASCII, which is also UTF-8.
-        if !(50220...50222).contains(pendingCodePage) && !pendingBytes.contains(where: { $0 >= 0x80 }) {
-            output += String(decoding: pendingBytes, as: UTF8.self)
-        } else if pendingCodePage == 1252 {
-            output += CodePages.decodeWindows1252(pendingBytes)
-        } else {
-            output += CodePages.decode(pendingBytes, codePage: pendingCodePage) ?? CodePages.decodeWindows1252(pendingBytes)
-        }
+        output += CodePages.decode(pendingBytes, codePage: pendingCodePage) ?? CodePages.decodeWindows1252(pendingBytes)
         pendingBytes.removeAll(keepingCapacity: true)
     }
 
