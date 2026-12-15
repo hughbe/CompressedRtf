@@ -15,6 +15,8 @@ jobs:
       - run: swift test
       - name: Build for 32-bit watchOS (arm64_32)
         run: swift build --triple arm64_32-apple-watchos9.0 --sdk "$(xcrun --sdk watchos --show-sdk-path)"
+      - name: Build documentation, failing on any warning
+        run: xcodebuild docbuild -scheme CompressedRtf -destination 'generic/platform=macOS' -derivedDataPath .build/docs OTHER_DOCC_FLAGS="--warnings-as-errors"
 
   linux:
     strategy:
