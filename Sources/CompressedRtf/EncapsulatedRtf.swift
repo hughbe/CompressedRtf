@@ -5,6 +5,7 @@
 //  Created by Hugh Bellamy on 13/12/2026.
 //
 
+import CodePages
 import Foundation
 
 /// What an RTF document was made from, according to [MS-OXRTFEX] 2.2.3.1.
@@ -465,7 +466,7 @@ private struct ContentExtractor {
 
         switch word {
         case .ansicpg:
-            if let parameter = parameter, RtfCodePage.isSupported(UInt32(truncatingIfNeeded: parameter)) {
+            if let parameter = parameter, CodePages.isMultiByte(codePage: UInt32(truncatingIfNeeded: parameter)) {
                 defaultCodePage = UInt32(truncatingIfNeeded: parameter)
                 encodingCacheValid = false
             }
@@ -593,11 +594,11 @@ private struct ContentExtractor {
             return defaultCodePage
         }
 
-        if let codePage = fontCodePages[font], RtfCodePage.isSupported(UInt32(codePage)) {
+        if let codePage = fontCodePages[font], CodePages.isMultiByte(codePage: UInt32(codePage)) {
             return UInt32(codePage)
         }
         if let charset = fontCharsets[font], let codePage = ContentExtractor.codePage(charset: charset),
-           RtfCodePage.isSupported(codePage) {
+           CodePages.isMultiByte(codePage: codePage) {
             return codePage
         }
 
@@ -659,14 +660,7 @@ private struct ContentExtractor {
             return
         }
 
-        // Every code page here but ISO-2022-JP reads bytes below 0x80 as ASCII, which is also UTF-8.
-        if !(50220...50222).contains(pendingCodePage) && !pendingBytes.contains(where: { $0 >= 0x80 }) {
-            output += String(decoding: pendingBytes, as: UTF8.self)
-        } else if pendingCodePage == 1252 {
-            output += Windows1252.decode(pendingBytes)
-        } else {
-            output += RtfCodePage.decode(pendingBytes, codePage: pendingCodePage) ?? Windows1252.decode(pendingBytes)
-        }
+        output += CodePages.decode(pendingBytes, codePage: pendingCodePage) ?? CodePages.decodeWindows1252(pendingBytes)
         pendingBytes.removeAll(keepingCapacity: true)
     }
 
