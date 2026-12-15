@@ -5,6 +5,7 @@
 //  Created by Hugh Bellamy on 12/10/2020.
 //
 
+import CodePages
 import DataStream
 import Foundation
 
@@ -38,7 +39,7 @@ public struct CompressedRtf: Sendable {
         let bytes = try decompressBytes(data: data)
         // RTF is meant to be 7-bit, but writers do emit raw 8-bit bytes in the document's
         // \ansicpg code page. Callers that need that code page should use decompressBytes(data:).
-        return Windows1252.decode(bytes)
+        return CodePages.decodeWindows1252(bytes)
     }
     
     public static func decompressBytes(data: Data) throws -> [UInt8] {

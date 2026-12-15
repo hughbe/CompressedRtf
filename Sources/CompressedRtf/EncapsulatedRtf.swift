@@ -5,6 +5,7 @@
 //  Created by Hugh Bellamy on 13/12/2026.
 //
 
+import CodePages
 import Foundation
 
 /// What an RTF document was made from, according to [MS-OXRTFEX] 2.2.3.1.
@@ -663,9 +664,9 @@ private struct ContentExtractor {
         if !(50220...50222).contains(pendingCodePage) && !pendingBytes.contains(where: { $0 >= 0x80 }) {
             output += String(decoding: pendingBytes, as: UTF8.self)
         } else if pendingCodePage == 1252 {
-            output += Windows1252.decode(pendingBytes)
+            output += CodePages.decodeWindows1252(pendingBytes)
         } else {
-            output += RtfCodePage.decode(pendingBytes, codePage: pendingCodePage) ?? Windows1252.decode(pendingBytes)
+            output += RtfCodePage.decode(pendingBytes, codePage: pendingCodePage) ?? CodePages.decodeWindows1252(pendingBytes)
         }
         pendingBytes.removeAll(keepingCapacity: true)
     }

@@ -2,6 +2,15 @@
   "object": {
     "pins": [
       {
+        "package": "CodePages",
+        "repositoryURL": "https://github.com/hughbe/CodePages",
+        "state": {
+          "branch": null,
+          "revision": "5b3ac0f277d3a145c565553fee0f0e2e9e6fccfd",
+          "version": "1.0.0"
+        }
+      },
+      {
         "package": "DataStream",
         "repositoryURL": "https://github.com/hughbe/DataStream",
         "state": {
